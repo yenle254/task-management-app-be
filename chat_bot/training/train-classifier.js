@@ -38,11 +38,14 @@ const extractNGrams = (rawText = '') => {
 };
 
 /**
- * Train Hybrid Multinomial Naive Bayes + TF-IDF Cosine Centroid Classifier
- * and save weights to server/chat_bot/training/trained-intent-model.json
+ * Train Hybrid Multinomial Naive Bayes + TF-IDF Cosine Centroid Classifier.
+ * Safe for read-only Docker containers: returns `model` in memory and only writes
+ * to disk when `writeToDisk` is true.
+ *
+ * @param {{ writeToDisk?: boolean }} options
  */
-const trainIntentClassifier = () => {
-  const { examples, count, intentCount } = buildDataset();
+const trainIntentClassifier = ({ writeToDisk = false } = {}) => {
+  const { examples, count, intentCount } = buildDataset({ writeToDisk });
 
   const docCount = examples.length;
   const dfMap = new Map();
@@ -164,16 +167,23 @@ const trainIntentClassifier = () => {
   };
 
   const modelPath = path.join(__dirname, 'trained-intent-model.json');
-  fs.writeFileSync(modelPath, JSON.stringify(modelPayload, null, 2), 'utf8');
+  if (writeToDisk) {
+    try {
+      fs.writeFileSync(modelPath, JSON.stringify(modelPayload, null, 2), 'utf8');
+    } catch (_err) {
+      // Ignore EACCES in read-only production containers (USER node)
+    }
+  }
 
   return {
     modelPath,
-    stats: modelPayload.stats
+    stats: modelPayload.stats,
+    model: modelPayload
   };
 };
 
 if (require.main === module) {
-  const result = trainIntentClassifier();
+  const result = trainIntentClassifier({ writeToDisk: true });
   console.log(
     `[Intent Classifier Trainer] Model trained successfully!`,
     JSON.stringify(result.stats),

@@ -9,16 +9,23 @@ const { SOP_KNOWLEDGE_DOCUMENTS } = require('../config/sop-knowledge.config');
 let cachedModel = null;
 
 /**
- * Load trained intent model weights from disk (or train on-the-fly if missing)
+ * Load trained intent model weights from disk, or train in-memory on-the-fly
+ * when running inside a read-only Docker image where `.dockerignore` excludes `.json` files.
  * @returns {Object}
  */
 const getTrainedModel = (forceReload = false) => {
   if (cachedModel && !forceReload) return cachedModel;
   const modelPath = path.join(__dirname, '..', 'training', 'trained-intent-model.json');
-  if (!fs.existsSync(modelPath)) {
-    trainIntentClassifier();
+  if (fs.existsSync(modelPath)) {
+    try {
+      cachedModel = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
+      return cachedModel;
+    } catch (_err) {
+      // Fall through to in-memory training if file cannot be read or parsed
+    }
   }
-  cachedModel = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
+  const trained = trainIntentClassifier({ writeToDisk: false });
+  cachedModel = trained.model;
   return cachedModel;
 };
 

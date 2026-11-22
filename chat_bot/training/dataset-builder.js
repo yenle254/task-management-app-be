@@ -39,12 +39,14 @@ const applyWorkplaceAugmentation = (text) => {
 };
 
 /**
- * Build the complete JSONL dataset file (hr-copilot-dataset.jsonl)
- * directly from the Single Source of Truth INTENT_DEFINITIONS (Phase 1.1 & 1.3)
+ * Build the complete JSONL dataset (hr-copilot-dataset.jsonl)
+ * directly from the Single Source of Truth INTENT_DEFINITIONS (Phase 1.1 & 1.3).
+ * Safe for read-only Docker containers (only writes to disk when writeToDisk is true).
  *
+ * @param {{ writeToDisk?: boolean }} options
  * @returns {{ count: number, intentCount: number, datasetPath: string, examples: Array<Object> }}
  */
-const buildDataset = () => {
+const buildDataset = ({ writeToDisk = false } = {}) => {
   const examples = [];
   let idCounter = 1;
 
@@ -66,8 +68,14 @@ const buildDataset = () => {
   }
 
   const datasetPath = path.join(__dirname, 'hr-copilot-dataset.jsonl');
-  const jsonlContent = examples.map((ex) => JSON.stringify(ex)).join('\n') + '\n';
-  fs.writeFileSync(datasetPath, jsonlContent, 'utf8');
+  if (writeToDisk) {
+    try {
+      const jsonlContent = examples.map((ex) => JSON.stringify(ex)).join('\n') + '\n';
+      fs.writeFileSync(datasetPath, jsonlContent, 'utf8');
+    } catch (_err) {
+      // Ignore EACCES in read-only production containers (USER node)
+    }
+  }
 
   return {
     count: examples.length,
@@ -78,7 +86,7 @@ const buildDataset = () => {
 };
 
 if (require.main === module) {
-  const res = buildDataset();
+  const res = buildDataset({ writeToDisk: true });
   console.log(
     `[Dataset Builder] Generated ${res.count} training samples across ${res.intentCount} intents at ${res.datasetPath}`
   );

@@ -407,5 +407,30 @@ describe('AI HR & Task Copilot v3 — Full Phase 0, Phase 1 & Phase 2 Verificati
     expect(emittedFrames[0].payload.chunk).toContain('Một hai ba bốn năm');
     expect(emittedFrames[3].payload.done).toBe(true);
     expect(emittedFrames[3].payload.reply).toContain('Một hai ba bốn năm');
+
+    // Verify in-memory training works in read-only Docker container without writing to disk
+    const fs = require('node:fs');
+    const { getTrainedModel } = require('../../services/ai-knowledge.service');
+    const existsSpy = jest.spyOn(fs, 'existsSync').mockReturnValue(false);
+    const writeSpy = jest.spyOn(fs, 'writeFileSync').mockImplementation(() => {
+      const err = new Error('EACCES: permission denied');
+      err.code = 'EACCES';
+      throw err;
+    });
+
+    try {
+      const dockerModel = getTrainedModel(true);
+      expect(dockerModel).toBeDefined();
+      expect(dockerModel.stats.intentCount).toBeGreaterThanOrEqual(20);
+
+      const dockerReply = buildLocalAssistantReply(
+        'Hôm nay tôi cần ưu tiên làm task nào trước?',
+        sampleEmployeeContext
+      );
+      expect(dockerReply.reply).toContain('Thiết kế Database');
+    } finally {
+      existsSpy.mockRestore();
+      writeSpy.mockRestore();
+    }
   });
 });

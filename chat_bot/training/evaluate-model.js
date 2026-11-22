@@ -134,7 +134,7 @@ const computeECE = (detailedResults, numBins = 5) => {
 };
 
 const evaluateModelAndWriteReport = () => {
-  const trainRes = trainIntentClassifier();
+  const trainRes = trainIntentClassifier({ writeToDisk: true });
   // Reload freshly trained weights
   getTrainedModel(true);
 
